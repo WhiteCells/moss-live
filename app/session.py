@@ -23,4 +23,5 @@ def build_configuration(options: dict[str, Any]) -> tuple[str, dict[str, Any]]:
     instructions = parsed.instructions.strip()
     if instructions:
         session["instructions"] = instructions
-    return VOICES[parsed.voice], session
+    voice_name = VOICES.get(parsed.voice, parsed.voice)
+    return voice_name, session

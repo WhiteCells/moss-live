@@ -6,6 +6,7 @@ import {IconButton} from '@astryxdesign/core/IconButton';
 import {TopNav, TopNavHeading} from '@astryxdesign/core/TopNav';
 import {VStack} from '@astryxdesign/core/VStack';
 import {
+  Lock,
   MessageSquareText,
   Moon,
   Settings,
@@ -19,6 +20,7 @@ interface AppHeaderProps {
   onToggleMode: () => void;
   onOpenHistory: () => void;
   onOpenSettings: () => void;
+  onLock: () => void;
 }
 
 export function AppHeader({
@@ -28,6 +30,7 @@ export function AppHeader({
   onToggleMode,
   onOpenHistory,
   onOpenSettings,
+  onLock,
 }: AppHeaderProps) {
   const themeLabel =
     mode === 'dark' ? '切换到浅色模式' : '切换到深色模式';
@@ -106,6 +109,14 @@ export function AppHeader({
               onClick={onOpenSettings}
             />
           )}
+          <IconButton
+            label="锁定并退出"
+            icon={<Icon icon={Lock} size="sm" />}
+            variant="ghost"
+            size="sm"
+            tooltip="锁定并退出"
+            onClick={onLock}
+          />
         </HStack>
       }
     />

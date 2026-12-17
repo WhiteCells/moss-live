@@ -11,9 +11,11 @@
 - 全双工实时语音：16 kHz PCM 上行、48 kHz PCM 下行，支持随时打断。
 - 语音舞台：响应式声波可视化、实时状态、通话计时和麦克风 / 扬声器控制。
 - 实时字幕：桌面端右侧常驻字幕栏，窄屏通过“对话记录”抽屉查看；支持导出 TXT。
+- 自定义音色：自动合并内置音色与账号下的自定义 / 克隆音色，可在页面内上传参考音频克隆新音色并立即用于对话。
 - 对话设置：回复语言、接话方式、自定义对话指令，下次对话生效。
 - 外观：浅色 / 深色模式，跟随系统初始值并记住选择。
-- 安全边界：`/ws` 校验同源 `Origin`；API Key 只保存在服务端。
+- 访问密钥：通过环境变量 `AUTH_KEY` 启用统一访问保护，进入页面前必须输入密钥；HTTP 接口校验 `X-Auth-Key`，WebSocket 握手校验 `auth_key`，并可随时在右上角锁定退出。
+- 安全边界：`/ws` 校验同源 `Origin`；MOSS API Key 和访问密钥只保存在服务端环境变量中。
 
 ## 目录结构
 
@@ -26,10 +28,14 @@
 │   ├── schemas.py               # Pydantic 模型（会话选项、健康检查响应）
 │   ├── session.py               # 会话参数校验与 MOSS 会话配置构造
 │   ├── errors.py                # CallError 与浏览器可读错误文案映射
+│   ├── auth.py                  # AUTH_KEY 校验（常量时间比较）
 │   ├── moss.py                  # MOSS 握手协议与连接重试
 │   ├── bridge.py                # 上下行转发、中继与通话编排
+│   ├── voices.py                # 音色列表聚合、参考音频校验与音色克隆
 │   └── api/
 │       ├── health.py            # GET /api/health
+│       ├── auth.py              # POST /api/auth/verify 与接口鉴权依赖
+│       ├── voices.py            # GET/POST /api/voices 音色列表与克隆
 │       ├── websocket.py         # WS /ws 同源校验与错误下发
 │       └── frontend.py          # 前端静态资源与 SPA 回退
 ├── pyproject.toml / uv.lock     # uv 管理的 Python 依赖
@@ -41,7 +47,7 @@
     │   ├── components/          # 语音舞台、字幕面板、设置弹窗等
     │   ├── hooks/useLiveCall.ts # 通话状态机、WebSocket 协议和音频控制
     │   ├── audio/               # PCM 采集 Worklet 与 Web Audio 播放队列
-    │   ├── lib/                 # 协议类型、字幕归并、设置选项
+    │   ├── lib/                 # 协议类型、字幕归并、音色 API、设置选项
     │   ├── styles/app.css       # 基于 Astryx token 的页面样式
     │   └── themes/moss/         # 扩展 neutral 的 MOSS 主题及构建产物
     ├── astryx-themes.js         # Astryx CLI 生成的主题注册模块
@@ -56,7 +62,13 @@
 uv sync --locked
 ```
 
-如果还没有 `.env`，复制 `.env.example` 为 `.env`，填入 [MOSS API Key](https://platform.moss.cn/app/api-keys/)。也可以直接设置环境变量 `MOSS_API_KEY`（优先于 `.env`）。修改密钥后重启服务。
+如果还没有 `.env`，复制 `.env.example` 为 `.env`，填入 [MOSS API Key](https://platform.moss.cn/app/api-keys/)，并设置访问密钥 `AUTH_KEY`。建议使用随机长密钥：
+
+```sh
+python -c "import secrets; print(secrets.token_urlsafe(24))"
+```
+
+将输出写入 `.env` 的 `AUTH_KEY=...`。也可以直接设置环境变量 `MOSS_API_KEY`、`AUTH_KEY`（优先于 `.env`）。`AUTH_KEY` 未配置时，业务接口和语音通话会拒绝访问；修改密钥后重启服务，已有登录会话会自动失效。
 
 ### 生产构建后的本地运行
 
@@ -96,11 +108,11 @@ npm run dev
 
 ```sh
 cp .env.example .env
-# 编辑 .env，填入 MOSS_API_KEY=...
+# 编辑 .env，填入 MOSS_API_KEY=... 和 AUTH_KEY=...
 docker compose up -d --build
 ```
 
-打开 [http://127.0.0.1:8099](http://127.0.0.1:8099)。常用命令：
+打开 [http://127.0.0.1:8099](http://127.0.0.1:8099)，输入 `.env` 中配置的 `AUTH_KEY` 后进入应用。常用命令：
 
 ```sh
 docker compose ps                 # 查看容器与健康状态
@@ -136,6 +148,14 @@ npm run build
   - `app/main.py` 提供 `create_app()` 工厂和默认 `app`，只负责装配路由与前端托管。
 - `app/api/health.py`
   - `GET /api/health` 返回服务状态、模型名和是否已配置 Key。
+- `app/api/auth.py` 与 `app/auth.py`
+  - `POST /api/auth/verify` 校验前端提交的访问密钥；成功后密钥仅保存在当前标签页的 `sessionStorage`。
+  - `GET/POST /api/voices` 等业务接口通过 `X-Auth-Key` 请求头鉴权；`WS /ws` 在首条配置消息中校验 `auth_key`，失败时返回 `auth_error` 并关闭连接。
+  - 服务端使用环境变量 `AUTH_KEY` 并采用常量时间比较；未配置 `AUTH_KEY` 时所有受保护接口返回 503，不会放开访问。`/api/health` 保持公开供健康检查使用。
+- `app/api/voices.py` 与 `app/voices.py`
+  - `GET /api/voices` 合并返回内置音色与账号下的自定义音色（查询 MOSS `GET /v1/audio/voices`）。MOSS 按创建时间倒序返回，默认只拉取最新 150 个账号音色，避免超大音色库拖慢页面；前端音色下拉框支持按名称搜索。MOSS 暂不可用时仍返回内置音色并附带 `warning`。
+  - `POST /api/voices` 接收 `multipart/form-data` 的 `audio_sample` 与可选 `name`，校验格式（wav / mp3 / m4a / flac）、大小（不超过 10 MB）和名称长度后代理到 MOSS `POST /v1/audio/voices`，返回新的 `voice_id`。
+  - 参考：[MOSS 音色注册](https://platform.moss.cn/docs/scenarios/voice-clone)、[查询音色列表](https://platform.moss.cn/docs/reference/voices-list)。
 - `app/api/websocket.py`
   - `WS /ws` 校验 `Origin` 与 `Host` 同源，接收浏览器设置，使用 `Authorization` 请求头连接 `wss://api.mosi.cn/v1/realtime?model=moss-live-1.1`，依次等待 `session_attached`、`voice_changed`、`session.updated` 后才通知浏览器 `ready`。
   - 通话异常通过 `app/errors.py` 转换成浏览器可读的错误消息并下发。
@@ -145,8 +165,9 @@ npm run build
   - 上传、下载、中继与完整通话流程分别拆分为独立协程，便于单测与复用。
 - `app/session.py` 与 `app/schemas.py`
   - 使用 Pydantic 严格校验浏览器传入的 `voice`、`language`、`preset` 和 `instructions`，再生成发送给 MOSS 的会话配置。
+  - `voice` 支持内置别名（`nuannuan` / `mumu`）、内置音色 ID 或任意合法的自定义 `voice_id`，最终通过 `change_voice.voice_name` 传给 MOSS。
 - `app/config.py`
-  - 集中管理 `.env` 加载、路径、模型地址、音色映射、控制指令白名单、超时与重试参数。
+  - 集中管理 `.env` 加载、路径、模型地址、音色映射、音频克隆限制、控制指令白名单、超时与重试参数；可用环境变量 `MOSS_API_BASE` 覆盖 MOSS REST API 基地址（默认 `https://api.mosi.cn/v1`）。
 - `app/api/frontend.py`
   - 安全解析并托管 `frontend/dist` 中的资源，提供 SPA 回退；前端未构建时返回构建提示。
 - `frontend/src/audio/microphone-processor.js`
@@ -178,10 +199,11 @@ npm run build
 
 ## 使用说明
 
-1. 打开页面后选择音色（暖暖 / 沐沐），可在右上角「设置」调整回复语言、接话方式和对话指令；更改在下次对话生效。
-2. 点击「开始对话」并允许麦克风，看到「我在听」后直接说话。例如先说“请介绍三个适合散步的地方”，在回答中途插话“只说第一个就好”。
-3. 通话中可随时静音麦克风、关闭扬声器或点击「结束对话」。桌面端字幕常驻右侧，窄屏点击顶部「对话记录」查看，刷新页面后清空。
-4. 页面不会在加载时申请麦克风。音频经本地 FastAPI 服务转发给 MOSS，示例不写入录音或对话日志，字幕只保存在当前页面内存中。
+1. 打开页面后输入服务端 `.env` 中配置的 `AUTH_KEY`，点击「进入」。同一标签页刷新会保持登录，新标签页或关闭标签页后需要重新输入；右上角锁形按钮可立即锁定退出。
+2. 在语音舞台的「选择音色」下拉框中选择内置音色或已加载的自定义音色，下拉框支持按名称搜索。点击「克隆音色」可上传参考音频（wav / mp3 / m4a / flac，不超过 10 MB、时长不超过 30 秒）并命名，创建成功后会自动加入列表并选中。可在右上角「设置」调整回复语言、接话方式和对话指令；更改在下次对话生效。
+3. 点击「开始对话」并允许麦克风，看到「我在听」后直接说话。例如先说“请介绍三个适合散步的地方”，在回答中途插话“只说第一个就好”。
+4. 通话中可随时静音麦克风、关闭扬声器或点击「结束对话」。桌面端字幕常驻右侧，窄屏点击顶部「对话记录」查看，刷新页面后清空。
+5. 页面不会在加载时申请麦克风。音频经本地 FastAPI 服务转发给 MOSS，示例不写入录音或对话日志，字幕只保存在当前页面内存中。
 
 ## 常见问题
 
@@ -189,4 +211,5 @@ npm run build
 - **401 / 403**：确认服务端 `MOSS_API_KEY` 有效且有 MOSS-Live 权限；不要把密钥写入网页或提交到代码库。
 - **429 / concurrency_limit_exceeded**：当前可用并发已满，结束不用的通话或稍后再试；握手阶段的 429 会自动重试两次，等待期间可取消。
 - **连接中断**：检查网络是否支持 WSS。单次连接最长 60 分钟，重新开始会创建新会话。
-- **公开部署**：服务监听 `0.0.0.0:8099`，能访问该端口的人都可以使用服务端额度。示例未实现用户登录或额度控制，公开部署前请增加访问鉴权和限流。
+- **访问密钥**：修改 `.env` 中的 `AUTH_KEY` 后重启服务（Docker Compose 使用 `docker compose up -d --force-recreate`）。如果页面提示未配置 `AUTH_KEY`，请确认环境变量已传入后端容器。请使用足够长的随机密钥并妥善保管。
+- **公开部署**：`AUTH_KEY` 提供了共享访问保护，但没有按用户区分的账号或额度控制；公开部署时仍建议配合 HTTPS、反向代理限流和密钥轮换。

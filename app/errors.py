@@ -7,6 +7,10 @@ class CallError(Exception):
     """A message that is safe to display in the browser."""
 
 
+class AuthError(Exception):
+    """The browser did not provide a valid access key."""
+
+
 _HTTP_STATUS_MESSAGES = {
     401: "MOSS 鉴权失败，请检查服务端 API Key。",
     402: "MOSS 账户余额不足，请检查可用额度。",

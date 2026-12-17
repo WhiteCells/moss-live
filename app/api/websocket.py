@@ -6,7 +6,7 @@ from fastapi import APIRouter, WebSocket
 from starlette.websockets import WebSocketDisconnect
 
 from app.bridge import run_call
-from app.errors import describe_error
+from app.errors import AuthError, describe_error
 
 router = APIRouter()
 
@@ -29,6 +29,11 @@ async def websocket_endpoint(browser: WebSocket) -> None:
     try:
         await run_call(browser)
     except WebSocketDisconnect:
+        return
+    except AuthError as exc:
+        with suppress(WebSocketDisconnect):
+            await browser.send_json({"action": "auth_error", "message": str(exc)})
+            await browser.close()
         return
     except Exception as exc:
         error = describe_error(exc)

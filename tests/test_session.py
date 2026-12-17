@@ -31,9 +31,23 @@ class SessionConfigurationTests(unittest.TestCase):
         _, session = build_configuration({"voice": "mumu", "unexpected": True})
         self.assertEqual(session["reply_language"], "zh")
 
+    def test_accepts_custom_voice_id_verbatim(self):
+        custom_id = "0f5b5c8e-6d0a-4d6f-9a36-1a2b3c4d5e6f"
+        voice, session = build_configuration({"voice": custom_id})
+        self.assertEqual(voice, custom_id)
+        self.assertEqual(session["reply_language"], "zh")
+
+    def test_accepts_builtin_voice_id_and_alias(self):
+        for value in ("nuannuan", VOICES["nuannuan"]):
+            with self.subTest(value=value):
+                voice, _ = build_configuration({"voice": value})
+                self.assertEqual(voice, VOICES["nuannuan"])
+
     def test_rejects_invalid_options(self):
         invalid_options = (
-            {"voice": "unknown"},
+            {"voice": ""},
+            {"voice": "not a voice id!"},
+            {"voice": 123},
             {"language": "zh-CN"},
             {"preset": "fast"},
             {"instructions": None},

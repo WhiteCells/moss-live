@@ -63,9 +63,10 @@ const errorMessages: Record<string, string> = {
 
 export interface UseLiveCallOptions {
   onNotice: (message: string, kind: NoticeKind) => void;
+  onAuthError?: (message: string) => void;
 }
 
-export function useLiveCall({onNotice}: UseLiveCallOptions) {
+export function useLiveCall({onNotice, onAuthError}: UseLiveCallOptions) {
   const [phase, setPhase] = useState<CallPhase>('idle');
   const [activeStatus, setActiveStatus] = useState<CallCopy>({
     title: '我在听',
@@ -86,6 +87,8 @@ export function useLiveCall({onNotice}: UseLiveCallOptions) {
   const speakerMutedRef = useRef(speakerMuted);
   const onNoticeRef = useRef(onNotice);
   onNoticeRef.current = onNotice;
+  const onAuthErrorRef = useRef(onAuthError);
+  onAuthErrorRef.current = onAuthError;
 
   const syncStatus = useCallback((call: ActiveCall) => {
     if (call !== activeRef.current || !call.ready) return;
@@ -138,7 +141,7 @@ export function useLiveCall({onNotice}: UseLiveCallOptions) {
       signalRef.current = null;
       setRetryCaption(null);
       setPhase(call.ready ? 'ended' : 'idle');
-      const finalTitle = call.ready ? '对话已结束' : '你好，我是 MOSS';
+      const finalTitle = call.ready ? '对话已结束' : '';
       if (message && message !== finalTitle) {
         onNoticeRef.current(message, 'error');
       }
@@ -197,6 +200,13 @@ export function useLiveCall({onNotice}: UseLiveCallOptions) {
         return;
       }
       if (call !== activeRef.current) return;
+      if (action === 'auth_error') {
+        finish(call, undefined, false);
+        onAuthErrorRef.current?.(
+          event.message || '访问密钥无效，请重新输入。',
+        );
+        return;
+      }
 
       switch (action) {
         case 'retrying':
@@ -454,8 +464,8 @@ export function useLiveCall({onNotice}: UseLiveCallOptions) {
     switch (phase) {
       case 'idle':
         return {
-          title: '你好，我是 MOSS',
-          caption: '全双工实时语音对话，你可以随时打断我',
+          title: '',
+          caption: '',
         };
       case 'requesting':
         return {title: '准备麦克风', caption: '请允许浏览器使用麦克风'};

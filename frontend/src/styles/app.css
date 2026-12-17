@@ -35,12 +35,34 @@ html[data-color-mode='dark'] {
   margin-inline: auto;
 }
 
+.auth-gate {
+  min-height: calc(100dvh - 2rem);
+}
+
+.auth-card {
+  width: 100%;
+  background-color: var(--color-background-surface);
+  background-image: radial-gradient(
+    ellipse at 50% 0%,
+    color-mix(in srgb, var(--color-accent) 14%, transparent) 0%,
+    transparent 62%
+  );
+}
+
+.auth-logo {
+  display: block;
+  width: 3.25rem;
+  height: 3.25rem;
+}
+
 .workspace-grid {
   min-width: 0;
 }
 
 .stage-card {
   position: relative;
+  display: flex;
+  flex-direction: column;
   overflow: hidden;
   background-color: var(--color-background-surface);
   background-image:
@@ -58,6 +80,8 @@ html[data-color-mode='dark'] {
 }
 
 .stage-content {
+  flex: 1 1 auto;
+  width: 100%;
   min-height: 35rem;
   justify-content: space-between;
 }
@@ -77,6 +101,8 @@ html[data-color-mode='dark'] {
 }
 
 .stage-copy {
+  min-height: 5.5rem;
+  justify-content: center;
   max-width: 34rem;
 }
 
@@ -217,10 +243,6 @@ html[data-color-mode='dark'] {
   min-width: 0;
 }
 
-.stage-hint {
-  min-height: 1.5rem;
-}
-
 .transcript-rail {
   position: sticky;
   top: 0;
@@ -308,6 +330,10 @@ html[data-color-mode='dark'] {
 }
 
 .settings-fields {
+  width: 100%;
+}
+
+.clone-fields {
   width: 100%;
 }
 

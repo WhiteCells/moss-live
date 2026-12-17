@@ -8,17 +8,14 @@ import {StatusDot} from '@astryxdesign/core/StatusDot';
 import {Button} from '@astryxdesign/core/Button';
 import {IconButton} from '@astryxdesign/core/IconButton';
 import {Icon} from '@astryxdesign/core/Icon';
-import {
-  SegmentedControl,
-  SegmentedControlItem,
-} from '@astryxdesign/core/SegmentedControl';
+import {Selector} from '@astryxdesign/core/Selector';
 import {
   Clock,
-  Headphones,
   Mic,
   MicOff,
   Phone,
   PhoneOff,
+  Plus,
   Volume2,
   VolumeX,
   X,
@@ -28,7 +25,7 @@ import type {
   CallCopy,
   CallPhase,
 } from '../hooks/useLiveCall';
-import {findVoice, type VoiceId} from '../lib/protocol';
+import type {Voice, VoiceId} from '../lib/protocol';
 import {VoiceVisualizer} from './VoiceVisualizer';
 
 interface VoiceStageProps {
@@ -38,8 +35,10 @@ interface VoiceStageProps {
   micMuted: boolean;
   speakerMuted: boolean;
   voice: VoiceId;
+  voices: readonly Voice[];
   signalRef: RefObject<AudioSignal | null>;
   onVoiceChange: (voice: VoiceId) => void;
+  onCloneVoice: () => void;
   onCall: () => void;
   onToggleMic: () => void;
   onToggleSpeaker: () => void;
@@ -81,8 +80,10 @@ export function VoiceStage({
   micMuted,
   speakerMuted,
   voice,
+  voices,
   signalRef,
   onVoiceChange,
+  onCloneVoice,
   onCall,
   onToggleMic,
   onToggleSpeaker,
@@ -105,8 +106,6 @@ export function VoiceStage({
     ) : (
       <Icon icon={Phone} size="sm" color="inherit" />
     );
-  const selectedVoice = findVoice(voice);
-
   return (
     <Card padding={6} elevation="low" className="stage-card">
       <VStack className="stage-content" gap={4} hAlign="center">
@@ -139,7 +138,7 @@ export function VoiceStage({
             </HStack>
           ) : (
             <Text type="supporting" color="secondary">
-              {selectedVoice.label} · {selectedVoice.detail}
+              MOSS-Live 1.1
             </Text>
           )}
         </HStack>
@@ -147,24 +146,28 @@ export function VoiceStage({
         <VStack className="stage-hero" gap={4} hAlign="center">
           <VoiceVisualizer phase={phase} signalRef={signalRef} />
           <VStack className="stage-copy" gap={2} hAlign="center">
-            <Heading
-              level={1}
-              type="display-3"
-              justify="center"
-              textWrap="balance"
-              className="stage-title"
-              aria-live="polite">
-              {copy.title}
-            </Heading>
-            <Text
-              type="body"
-              color="secondary"
-              justify="center"
-              textWrap="balance"
-              as="p"
-              className="stage-caption">
-              {trimCaption(copy.caption)}
-            </Text>
+            {copy.title ? (
+              <Heading
+                level={1}
+                type="display-3"
+                justify="center"
+                textWrap="balance"
+                className="stage-title"
+                aria-live="polite">
+                {copy.title}
+              </Heading>
+            ) : null}
+            {copy.caption ? (
+              <Text
+                type="body"
+                color="secondary"
+                justify="center"
+                textWrap="balance"
+                as="p"
+                className="stage-caption">
+                {trimCaption(copy.caption)}
+              </Text>
+            ) : null}
           </VStack>
         </VStack>
 
@@ -240,30 +243,46 @@ export function VoiceStage({
           </HStack>
 
           <VStack className="voice-picker" gap={1.5} hAlign="center">
-            <Text type="supporting" color="secondary" weight="medium">
-              选择音色
-            </Text>
-            <SegmentedControl
+            <HStack
+              gap={1.5}
+              vAlign="center"
+              hAlign="between"
+              width="100%">
+              <Text type="supporting" color="secondary" weight="medium">
+                选择音色
+              </Text>
+              <Button
+                label="克隆音色"
+                variant="ghost"
+                size="sm"
+                icon={<Icon icon={Plus} size="sm" />}
+                isDisabled={busy}
+                onClick={onCloneVoice}
+              />
+            </HStack>
+            <Selector
               label="选择音色"
+              isLabelHidden
+              options={voices.map(item => ({
+                value: item.id,
+                label: item.name,
+                description: item.is_builtin
+                  ? item.description
+                  : '自定义音色',
+              }))}
               value={voice}
-              onChange={value => onVoiceChange(value as VoiceId)}
+              onChange={value => {
+                if (value) onVoiceChange(value);
+              }}
               isDisabled={busy}
-              size="md">
-              <SegmentedControlItem value="nuannuan" label="暖暖 · 女声" />
-              <SegmentedControlItem value="mumu" label="沐沐 · 男声" />
-            </SegmentedControl>
+              size="md"
+              width={240}
+              hasSearch
+              searchPlaceholder="搜索音色名称…"
+              emptySearchText="没有找到匹配的音色"
+            />
           </VStack>
 
-          <HStack
-            className="stage-hint"
-            gap={1.5}
-            vAlign="center"
-            hAlign="center">
-            <Icon icon={Headphones} size="sm" color="secondary" />
-            <Text type="supporting" color="secondary">
-              建议佩戴耳机，获得更好的对话体验
-            </Text>
-          </HStack>
         </VStack>
       </VStack>
     </Card>

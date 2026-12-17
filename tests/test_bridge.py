@@ -1,13 +1,14 @@
 """Browser-to-MOSS bridge: upload validation, relay, final receipt, setup."""
 
 import asyncio
+import os
 import unittest
 from unittest.mock import AsyncMock, patch
 
 from starlette.websockets import WebSocketDisconnect
 
 from app.bridge import relay, run_call, upload
-from app.errors import CallError
+from app.errors import AuthError, CallError
 
 
 def incoming(**data):
@@ -70,10 +71,37 @@ class RelayTests(unittest.IsolatedAsyncioTestCase):
 class RunCallTests(unittest.IsolatedAsyncioTestCase):
     async def test_requires_server_api_key(self):
         browser = AsyncMock()
-        with patch("app.bridge.get_api_key", return_value=""):
+        browser.receive_json.return_value = {"auth_key": "test-auth"}
+        with (
+            patch.dict(os.environ, {"AUTH_KEY": "test-auth"}),
+            patch("app.bridge.get_api_key", return_value=""),
+        ):
             with self.assertRaisesRegex(CallError, "MOSS_API_KEY"):
                 await run_call(browser)
-        browser.receive_json.assert_not_awaited()
+
+    async def test_requires_valid_auth_before_other_checks(self):
+        for auth_key in (None, "", "wrong-key"):
+            browser = AsyncMock()
+            browser.receive_json.return_value = {"auth_key": auth_key}
+            with self.subTest(auth_key=auth_key):
+                with (
+                    patch.dict(os.environ, {"AUTH_KEY": "test-auth"}),
+                    patch("app.bridge.get_api_key") as get_api_key,
+                ):
+                    with self.assertRaises(AuthError):
+                        await run_call(browser)
+                    get_api_key.assert_not_called()
+
+    async def test_requires_server_auth_key_configuration(self):
+        browser = AsyncMock()
+        browser.receive_json.return_value = {"auth_key": "anything"}
+        with (
+            patch.dict(os.environ, {"AUTH_KEY": ""}),
+            patch("app.bridge.get_api_key") as get_api_key,
+        ):
+            with self.assertRaisesRegex(AuthError, "AUTH_KEY"):
+                await run_call(browser)
+            get_api_key.assert_not_called()
 
     async def test_rejects_non_object_options(self):
         browser = AsyncMock()
@@ -84,7 +112,10 @@ class RunCallTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_configures_before_sending_ready(self):
         browser = AsyncMock()
-        browser.receive_json.return_value = {"voice": "mumu"}
+        browser.receive_json.return_value = {
+            "voice": "mumu",
+            "auth_key": "test-auth",
+        }
         moss = AsyncMock()
         moss.__aenter__.return_value = moss
         moss.__aexit__.return_value = False
@@ -105,6 +136,7 @@ class RunCallTests(unittest.IsolatedAsyncioTestCase):
 
         browser.send_json.side_effect = fake_send_json
         with (
+            patch.dict(os.environ, {"AUTH_KEY": "test-auth"}),
             patch("app.bridge.get_api_key", return_value="test-key"),
             patch("app.bridge.open_connection", side_effect=fake_open),
             patch("app.bridge.configure", side_effect=fake_configure),

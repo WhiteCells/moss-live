@@ -1,4 +1,4 @@
-export type VoiceId = 'nuannuan' | 'mumu';
+export type VoiceId = string;
 export type Language = 'auto' | 'zh' | 'en' | 'ja' | 'ko';
 export type Preset = 'normal' | 'eager' | 'cautious';
 
@@ -10,6 +10,7 @@ export interface Preferences {
 
 export interface CallConfig extends Preferences {
   voice: VoiceId;
+  auth_key: string;
 }
 
 export const DEFAULT_PREFERENCES: Preferences = {
@@ -18,13 +19,27 @@ export const DEFAULT_PREFERENCES: Preferences = {
   instructions: '',
 };
 
-export const VOICES: ReadonlyArray<{
-  value: VoiceId;
-  label: string;
-  detail: string;
-}> = [
-  {value: 'nuannuan', label: '暖暖', detail: '女声 · 温柔清晰'},
-  {value: 'mumu', label: '沐沐', detail: '男声 · 沉稳自然'},
+export interface Voice {
+  id: string;
+  name: string;
+  description: string;
+  is_builtin: boolean;
+  created_at?: number | null;
+}
+
+export const FALLBACK_VOICES: ReadonlyArray<Voice> = [
+  {
+    id: '6c3152b1-1d4f-4e49-ade3-09f447712fec',
+    name: '暖暖',
+    description: '女声 · 温柔清晰',
+    is_builtin: true,
+  },
+  {
+    id: '6cc93520-3207-4f7a-bca9-2d560b9c306b',
+    name: '沐沐',
+    description: '男声 · 沉稳自然',
+    is_builtin: true,
+  },
 ];
 
 export const LANGUAGES: ReadonlyArray<{value: Language; label: string}> = [
@@ -44,10 +59,6 @@ export const PRESETS: ReadonlyArray<{
   {value: 'eager', label: '积极接话', description: '更早回应，节奏更快，适合轻松闲聊。'},
   {value: 'cautious', label: '谨慎接话', description: '多等一会儿，适合需要完整表达的场景。'},
 ];
-
-export function findVoice(voice: VoiceId) {
-  return VOICES.find(item => item.value === voice) ?? VOICES[0];
-}
 
 export function findPreset(preset: Preset) {
   return PRESETS.find(item => item.value === preset) ?? PRESETS[0];

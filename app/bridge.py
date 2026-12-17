@@ -16,6 +16,7 @@ from app.config import (
     PCM_FRAME_BYTES,
     get_api_key,
 )
+from app.auth import require_auth_key
 from app.errors import CallError
 from app.moss import configure, open_connection
 from app.session import build_configuration
@@ -83,15 +84,17 @@ async def relay(browser: WebSocket, moss: ClientConnection) -> None:
 
 async def run_call(browser: WebSocket) -> None:
     """Complete the browser-to-MOSS call setup, then relay the session."""
-    key = get_api_key()
-    if not key:
-        raise CallError("服务端未配置 MOSS_API_KEY，请配置 .env 后重启。")
     options = await asyncio.wait_for(
         browser.receive_json(),
         timeout=CONFIGURATION_TIMEOUT,
     )
     if not isinstance(options, dict):
         raise CallError("对话设置无效。")
+    auth_key = options.get("auth_key")
+    require_auth_key(auth_key if isinstance(auth_key, str) else None)
+    key = get_api_key()
+    if not key:
+        raise CallError("服务端未配置 MOSS_API_KEY，请配置 .env 后重启。")
     voice, session = build_configuration(options)
     moss = await open_connection(browser, key)
     async with moss:

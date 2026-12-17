@@ -5,7 +5,7 @@ from pathlib import Path
 from fastapi import FastAPI
 
 from app import __version__
-from app.api import health, websocket
+from app.api import auth, health, voices, websocket
 from app.api.frontend import install_frontend
 from app.config import DIST
 
@@ -20,6 +20,8 @@ def create_app(dist: Path = DIST) -> FastAPI:
         openapi_url="/api/openapi.json",
     )
     app.include_router(health.router)
+    app.include_router(auth.router)
+    app.include_router(voices.router)
     app.include_router(websocket.router)
     install_frontend(app, dist)
     return app

@@ -8,6 +8,7 @@ services:
       - "${MOSS_LIVE_PORT:-8099}:8099"
     environment:
       MOSS_API_KEY: ${MOSS_API_KEY:-}
+      AUTH_KEY: ${AUTH_KEY:-}
     env_file:
       - path: .env
         required: false

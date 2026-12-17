@@ -11,9 +11,11 @@ from starlette.websockets import WebSocketDisconnect
 
 import main
 from app.api import websocket as websocket_api
+from app.schemas import VoiceInfo, VoiceListResponse
 from app.api.frontend import safe_dist_file
 from app.errors import CallError
 from app.main import app as default_app, create_app
+from app.voices import VoiceError
 
 
 class HealthTests(unittest.TestCase):
@@ -134,3 +136,97 @@ class WebSocketApiTests(unittest.IsolatedAsyncioTestCase):
         ):
             await websocket_api.websocket_endpoint(browser)
         browser.send_json.assert_not_awaited()
+
+
+class VoiceApiTests(unittest.TestCase):
+    AUTH = {"X-Auth-Key": "test-auth-key"}
+
+    def test_get_voices_returns_catalog(self):
+        catalog = VoiceListResponse(
+            voices=[
+                VoiceInfo(
+                    id="custom-1",
+                    name="小鹿",
+                    description="自定义音色",
+                    is_builtin=False,
+                )
+            ],
+            warning="demo warning",
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            app = create_app(dist=Path(tmp) / "missing")
+            with (
+                patch.dict(os.environ, {"AUTH_KEY": "test-auth-key"}),
+                patch(
+                    "app.api.voices.list_available_voices",
+                    AsyncMock(return_value=catalog),
+                ),
+            ):
+                with TestClient(app) as client:
+                    response = client.get("/api/voices", headers=self.AUTH)
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertEqual(payload["warning"], "demo warning")
+        self.assertEqual(payload["voices"][0]["name"], "小鹿")
+
+    def test_upload_voice_forwards_file_and_name(self):
+        created = VoiceInfo(
+            id="new-voice",
+            name="我的音色",
+            description="自定义音色",
+            is_builtin=False,
+            created_at=1710000000,
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            app = create_app(dist=Path(tmp) / "missing")
+            service = AsyncMock(return_value=created)
+            with (
+                patch.dict(os.environ, {"AUTH_KEY": "test-auth-key"}),
+                patch("app.api.voices.create_voice", service),
+            ):
+                with TestClient(app) as client:
+                    response = client.post(
+                        "/api/voices",
+                        files={"audio_sample": ("sample.wav", b"audio-bytes", "audio/wav")},
+                        data={"name": "我的音色"},
+                        headers=self.AUTH,
+                    )
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.json()["id"], "new-voice")
+        service.assert_awaited_once()
+        args = service.await_args.args
+        self.assertEqual(args[0], b"audio-bytes")
+        self.assertEqual(args[1], "sample.wav")
+        self.assertEqual(args[2], "audio/wav")
+        self.assertEqual(args[3], "我的音色")
+
+    def test_upload_voice_requires_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            app = create_app(dist=Path(tmp) / "missing")
+            with patch.dict(os.environ, {"AUTH_KEY": "test-auth-key"}):
+                with TestClient(app) as client:
+                    response = client.post(
+                        "/api/voices",
+                        data={"name": "x"},
+                        headers=self.AUTH,
+                    )
+        self.assertEqual(response.status_code, 422)
+
+    def test_upload_voice_maps_service_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            app = create_app(dist=Path(tmp) / "missing")
+            service = AsyncMock(
+                side_effect=VoiceError("仅支持 wav、mp3、m4a、flac 格式的参考音频。", 400)
+            )
+            with (
+                patch.dict(os.environ, {"AUTH_KEY": "test-auth-key"}),
+                patch("app.api.voices.create_voice", service),
+            ):
+                with TestClient(app) as client:
+                    response = client.post(
+                        "/api/voices",
+                        files={"audio_sample": ("sample.ogg", b"data", "audio/ogg")},
+                        headers=self.AUTH,
+                    )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("仅支持", response.json()["detail"])
