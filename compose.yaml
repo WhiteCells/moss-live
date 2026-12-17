@@ -1,0 +1,26 @@
+services:
+  moss-live:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: moss-live:latest
+    ports:
+      - "${MOSS_LIVE_PORT:-8099}:8099"
+    environment:
+      MOSS_API_KEY: ${MOSS_API_KEY:-}
+    env_file:
+      - path: .env
+        required: false
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8099/api/health', timeout=3)",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s

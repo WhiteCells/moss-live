@@ -1,0 +1,21 @@
+[project]
+name = "moss-live"
+version = "0.1.0"
+description = "MOSS-Live 全双工语音对话 Web 示例"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.168.1",
+    "python-dotenv>=1.1,<2",
+    "uvicorn>=0.35,<1",
+    "websockets>=15,<18",
+]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.29.0",
+    "pytest>=9.2.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
